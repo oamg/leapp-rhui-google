@@ -1,7 +1,7 @@
 %global provider    google
 Name:           leapp-rhui-%{provider}
-Version:        1.0.0
-Release:        8%{?dist}
+Version:        1.0.1
+Release:        1%{?dist}
 Summary:        Leapp in-place upgrade cloud specific package
 
 # Provider variable is name of subdirectory that is cloud specific, please
@@ -22,11 +22,15 @@ BuildRoot:      %{_tmppath}/%{name}-%{version}
 %description
 Leapp in-place upgrade on Google
 
+# The SAP subpackage is built for x86_64 only (no aarch64 SAP content/certs).
+%ifarch x86_64
 %package sap
 Summary: Leapp in-place upgrade cloud specific package (SAP)
 Group:   System Environment/Base
+Conflicts:      %{name}
 %description sap
 Leapp in-place upgrade of SAP on Google
+%endif
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -36,10 +40,11 @@ Leapp in-place upgrade of SAP on Google
 %install
 rm -rf $RPM_BUILD_ROOT
 
-for provider in %{provider} %{provider}-sap
-do
-  mkdir -p %{buildroot}%{leappfilespath}/$provider
-done
+mkdir -p %{buildroot}%{leappfilespath}/%{provider}
+# The SAP directory/subpackage exists on x86_64 only.
+%ifarch x86_64
+mkdir -p %{buildroot}%{leappfilespath}/%{provider}-sap
+%endif
 
 %if 0%{?rhel} == 7
 # Base RHEL
@@ -49,15 +54,19 @@ cp src/7to8/base/leapp-%{provider}.repo %{buildroot}/%{leappfilespath}/%{provide
 mkdir -p %{buildroot}%{leapp_gpg_path}/8
 cp src/7to8/yum-key.gpg %{buildroot}/%{leapp_gpg_path}/8
 
-# SAP Bundles
+# SAP Bundles (x86_64 only)
+%ifarch x86_64
 cp src/7to8/sap/leapp-%{provider}-sap.repo %{buildroot}%{leappfilespath}/%{provider}-sap
+%endif
 %endif
 
 %if 0%{?rhel} == 8
 cp src/8to9/base/leapp-%{provider}.repo  %{buildroot}/%{leappfilespath}/%{provider}
 
-# SAP Bundles
+# SAP Bundles (x86_64 only)
+%ifarch x86_64
 cp src/8to9/sap/leapp-%{provider}-sap.repo %{buildroot}%{leappfilespath}/%{provider}-sap
+%endif
 %endif
 
 %if 0%{?rhel} == 9
@@ -83,6 +92,9 @@ cp src/9to10/base/x86_64/ca.crt                 %{buildroot}%{leappfilespath}/%{
 cp src/9to10/base/x86_64/content.crt            %{buildroot}%{leappfilespath}/%{provider}
 cp src/9to10/base/x86_64/key.pem                %{buildroot}%{leappfilespath}/%{provider}
 
+# SAP bundles are shipped on x86_64 only
+cp src/9to10/sap/rh-cloud.repo           %{buildroot}%{leappfilespath}/%{provider}-sap
+cp src/9to10/sap/leapp-rhui-config.yaml  %{buildroot}%{_sysconfdir}/leapp/actor_conf.d/leapp-rhui-config-sap.yaml
 cp src/9to10/sap/ca.crt                 %{buildroot}%{leappfilespath}/%{provider}-sap
 cp src/9to10/sap/content.crt            %{buildroot}%{leappfilespath}/%{provider}-sap
 cp src/9to10/sap/key.pem                %{buildroot}%{leappfilespath}/%{provider}-sap
@@ -93,9 +105,16 @@ cp src/9to10/base/aarch64/ca.crt                %{buildroot}%{leappfilespath}/%{
 cp src/9to10/base/aarch64/content.crt           %{buildroot}%{leappfilespath}/%{provider}
 cp src/9to10/base/aarch64/key.pem               %{buildroot}%{leappfilespath}/%{provider}
 
+cp src/9to10/sap/ca.crt                 %{buildroot}%{leappfilespath}/%{provider}-sap
+cp src/9to10/sap/content.crt            %{buildroot}%{leappfilespath}/%{provider}-sap
+cp src/9to10/sap/key.pem                %{buildroot}%{leappfilespath}/%{provider}-sap
+
 sed -i 's/x86_64/aarch64/g' %{buildroot}%{leappfilespath}/%{provider}/rh-cloud.repo
 sed -i 's/x86_64/aarch64/g' %{buildroot}%{_sysconfdir}/leapp/actor_conf.d/leapp-rhui-config.yaml
 sed -i 's/x86_64/aarch64/g' %{buildroot}%{_sysconfdir}/leapp/files/leapp_upgrade_repositories.repo
+
+sed -i 's/x86_64/aarch64/g' %{buildroot}%{leappfilespath}/%{provider}-sap/rh-cloud.repo
+sed -i 's/x86_64/aarch64/g' %{buildroot}%{_sysconfdir}/leapp/actor_conf.d/leapp-rhui-config-sap.yaml
 
 %endif
 
@@ -113,12 +132,15 @@ exit 0
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rhui
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rhui/%{provider}
-%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rpm-gpg
-%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rpm-gpg/8
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel/rpm-gpg
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel/rpm-gpg/8
 
 /%{leappfilespath}/%{provider}/leapp-%{provider}.repo
 /%{leapp_gpg_path}/8/yum-key.gpg
 
+%ifarch x86_64
 %files sap
 # List the directtories we have created so that uninstalling the package will clean them up
 %dir %{_datadir}/leapp-repository
@@ -128,11 +150,14 @@ exit 0
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rhui
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rhui/%{provider}-sap
-%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rpm-gpg
-%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rpm-gpg/8
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel/rpm-gpg
+%dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/distro/rhel/rpm-gpg/8
 
 /%{leappfilespath}/%{provider}-sap/leapp-%{provider}-sap.repo
 /%{leapp_gpg_path}/8/yum-key.gpg
+%endif
 %endif
 
 %if 0%{?rhel} == 8
@@ -149,6 +174,7 @@ exit 0
 
 /%{leappfilespath}/%{provider}/leapp-%{provider}.repo
 
+%ifarch x86_64
 %files sap
 # List the directtories we have created so that uninstalling the package will clean them up
 %dir %{_datadir}/leapp-repository
@@ -160,6 +186,7 @@ exit 0
 %dir %{_datadir}/leapp-repository/repositories/system_upgrade/common/files/rhui/%{provider}-sap
 
 /%{leappfilespath}/%{provider}-sap/leapp-%{provider}-sap.repo
+%endif
 %endif
 
 %if 0%{?rhel} == 9
@@ -190,6 +217,7 @@ exit 0
 /%{leapp_gpg_path}/10/rpm-package-key-v10.gpg
 /%{old_leapp_gpg_path}/10/rpm-package-key-v10.gpg
 
+%ifarch x86_64
 %files sap
 %dir %{_datadir}/leapp-repository
 %dir %{_datadir}/leapp-repository/repositories
@@ -213,8 +241,13 @@ exit 0
 %{_sysconfdir}/leapp/actor_conf.d/leapp-rhui-config-sap.yaml
 
 %endif
+%endif
 
 %changelog
+* Wed Dec 02 2026 Karolina Kula <kkula@redhat.com> 1.0.1-1
+- Add condition for SAP subpackage
+- Fix paths for certificates
+
 * Wed Mar 25 2026 Michal Hecko <mhecko@redhat.com> 1.0.0-8
 - add RHEL 9 package for SAP images
 
